@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Short Order — an incremental cooking game</title>
+<style>
+  :root {
+    --bg: #1a1410;
+    --panel: #26201a;
+    --panel-2: #2f2820;
+    --border: #453a2e;
+    --text: #f3e9dc;
+    --muted: #a89880;
+    --gold: #f5c451;
+    --green: #7ec96f;
+    --red: #e07a5f;
+    --blue: #7fb4d9;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  button { font-family: inherit; }
+
+  #game {
+    max-width: 1060px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 780px) {
+    #game { grid-template-columns: 1fr; }
+  }
+
+  header {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 20px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+  }
+  header h1 { font-size: 20px; letter-spacing: 0.5px; }
+  header h1 .sub { font-size: 12px; color: var(--muted); font-weight: normal; margin-left: 8px; }
+  .stat { font-size: 15px; color: var(--muted); }
+  .stat b { color: var(--gold); font-size: 17px; }
+  .stat.stars b { color: var(--blue); }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .panel h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  /* ---- Kitchen (left) ---- */
+  #cook-btn {
+    width: 100%;
+    padding: 18px;
+    font-size: 20px;
+    font-weight: bold;
+    color: #241a0e;
+    background: linear-gradient(180deg, #f7cf6b, #e8a935);
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: transform 0.05s;
+  }
+  #cook-btn:active { transform: scale(0.97); }
+  #cook-btn small { display: block; font-size: 12px; font-weight: normal; opacity: 0.75; }
+
+  #bell-btn {
+    width: 100%;
+    margin-top: 8px;
+    padding: 10px;
+    font-size: 14px;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  #bell-btn:active { transform: scale(0.98); }
+
+  .counter {
+    margin-top: 14px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+  }
+  .counter .label {
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .counter .tray {
+    min-height: 34px;
+    margin-top: 6px;
+    font-size: 22px;
+    letter-spacing: 3px;
+    word-break: break-all;
+  }
+  .counter .tray .more { font-size: 13px; color: var(--muted); letter-spacing: 0; }
+
+  #rates { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  #rates div { display: flex; justify-content: space-between; padding: 2px 0; }
+  #rates b { color: var(--text); font-weight: 600; }
+
+  #log {
+    margin-top: 14px;
+    font-size: 12.5px;
+    color: var(--muted);
+    max-height: 110px;
+    overflow: hidden;
+  }
+  #log div { padding: 1px 0; }
+  #log div:first-child { color: var(--text); }
+
+  /* ---- Rows (recipes / upgrades) ---- */
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .row .icon { font-size: 26px; width: 34px; text-align: center; }
+  .row .info { flex: 1; min-width: 0; }
+  .row .info .name { font-weight: 600; }
+  .row .info .name .owned { color: var(--blue); font-weight: normal; font-size: 13px; }
+  .row .info .desc { font-size: 12.5px; color: var(--muted); }
+  .row button {
+    flex-shrink: 0;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #3a3226;
+    color: var(--gold);
+    cursor: pointer;
+    min-width: 92px;
+  }
+  .row button:not(:disabled):hover { background: #463c2d; }
+  .row button:disabled { opacity: 0.4; cursor: default; }
+  .row.locked { opacity: 0.9; }
+  .row.selected { border-color: var(--gold); }
+  .row .select-btn {
+    background: none;
+    color: var(--muted);
+    min-width: 0;
+    border: none;
+    text-decoration: underline;
+    padding: 8px 4px;
+  }
+  .row.selected .select-btn { color: var(--gold); text-decoration: none; cursor: default; }
+  .hidden-row { display: none; }
+
+  /* ---- Prestige ---- */
+  #prestige-box { text-align: center; }
+  #prestige-box p { font-size: 13.5px; color: var(--muted); margin-bottom: 10px; }
+  #prestige-btn {
+    padding: 12px 22px;
+    font-size: 15px;
+    font-weight: bold;
+    border: none;
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, #9fc9e8, #6fa3c9);
+    color: #10222e;
+    cursor: pointer;
+  }
+  #prestige-btn:disabled { opacity: 0.4; cursor: default; }
+
+  footer {
+    grid-column: 1 / -1;
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    padding-bottom: 24px;
+  }
+  footer button {
+    background: none;
+    border: none;
+    color: var(--muted);
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: 12px;
+  }
+
+  .float {
+    position: fixed;
+    pointer-events: none;
+    font-weight: bold;
+    color: var(--green);
+    animation: floatUp 0.9s ease-out forwards;
+    z-index: 10;
+  }
+  @keyframes floatUp {
+    from { opacity: 1; transform: translateY(0); }
+    to { opacity: 0; transform: translateY(-40px); }
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <header>
+    <h1>🍳 Short Order<span class="sub">cook it, plate it, serve it</span></h1>
+    <span class="stat">💰 <b id="money">$0</b></span>
+    <span class="stat">💵 <b id="income">$0/s</b></span>
+    <span class="stat stars">⭐ <b id="stars">0</b></span>
+  </header>
+
+  <div>
+    <div class="panel">
+      <h2>Kitchen</h2>
+      <button id="cook-btn">Cook <span id="cook-what">🍞 Toast</span><small id="cook-detail"></small></button>
+      <button id="bell-btn">🔔 Ring the bell — call in a customer</button>
+
+      <div class="counter">
+        <div class="label"><span>Serving counter</span><span id="dish-count">0 dishes</span></div>
+        <div class="tray" id="dish-tray"></div>
+      </div>
+      <div class="counter">
+        <div class="label"><span>Customers waiting</span><span id="cust-count">0 / 10 seats</span></div>
+        <div class="tray" id="cust-tray"></div>
+      </div>
+
+      <div id="rates">
+        <div><span>Kitchen output</span><b id="rate-cook">0/s</b></div>
+        <div><span>Customer arrivals</span><b id="rate-cust">0/s</b></div>
+        <div><span>Avg. dish price</span><b id="rate-price">$0</b></div>
+      </div>
+
+      <div id="log"></div>
+    </div>
+
+    <div class="panel" style="margin-top:16px" id="prestige-box">
+      <h2>Michelin Stars</h2>
+      <p>Sell the restaurant and reopen somewhere fancier. You lose everything but earn
+         <b>⭐ stars</b> — each star permanently boosts all earnings by <b>+25%</b>.</p>
+      <p id="prestige-info"></p>
+      <button id="prestige-btn">Sell &amp; Reopen</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <h2>Menu &amp; Staff</h2>
+      <div id="recipes"></div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h2>Upgrades</h2>
+      <div id="upgrades"></div>
+    </div>
+  </div>
+
+  <footer>
+    Autosaves every 10s ·
+    <button id="save-btn">save now</button> ·
+    <button id="wipe-btn">reset save</button>
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+/* ================= Data ================= */
+
+const RECIPES = [
+  { id: "toast",   name: "Toast",          icon: "🍞", value: 1,     unlock: 0,       cookCost: 15 },
+  { id: "cheese",  name: "Grilled Cheese", icon: "🧀", value: 4,     unlock: 60,      cookCost: 120 },
+  { id: "pancake", name: "Pancakes",       icon: "🥞", value: 14,    unlock: 400,     cookCost: 750 },
+  { id: "burger",  name: "Burger",         icon: "🍔", value: 45,    unlock: 2200,    cookCost: 4500 },
+  { id: "ramen",   name: "Ramen",          icon: "🍜", value: 150,   unlock: 12000,   cookCost: 28e3 },
+  { id: "pizza",   name: "Pizza",          icon: "🍕", value: 500,   unlock: 65e3,    cookCost: 165e3 },
+  { id: "sushi",   name: "Sushi Platter",  icon: "🍣", value: 1700,  unlock: 36e4,    cookCost: 1e6 },
+  { id: "lobster", name: "Lobster",        icon: "🦞", value: 5800,  unlock: 2e6,     cookCost: 6e6 },
+  { id: "wagyu",   name: "Wagyu Steak",    icon: "🥩", value: 20e3,  unlock: 11e6,    cookCost: 36e6 },
+  { id: "ambrosia",name: "Ambrosia",       icon: "✨", value: 70e3,  unlock: 6e7,     cookCost: 22e7 },
+];
+
+const UPGRADES = [
+  { id: "hands",   name: "Extra Hands",     icon: "🙌", baseCost: 40,    growth: 4.5,
+    desc: lvl => `+1 dish per click (now ${1 + lvl})` },
+  { id: "stoves",  name: "Better Stoves",   icon: "🔥", baseCost: 300,   growth: 6,
+    desc: lvl => `Cooks work +50% faster (now ×${(1 + lvl * 0.5).toFixed(1)})` },
+  { id: "ads",     name: "Marketing",       icon: "📣", baseCost: 100,   growth: 3.2,
+    desc: lvl => `+0.25 customers/s (now ${(0.2 + lvl * 0.25).toFixed(2)}/s)` },
+  { id: "tables",  name: "More Tables",     icon: "🪑", baseCost: 150,   growth: 3.8,
+    desc: lvl => `+5 seats for waiting customers (now ${10 + lvl * 5})` },
+  { id: "tips",    name: "Charming Service",icon: "😊", baseCost: 500,   growth: 5,
+    desc: lvl => `Customers tip +20% (now ×${(1 + lvl * 0.2).toFixed(1)})` },
+];
+
+const SAVE_KEY = "short-order-save-v1";
+const TICK_MS = 100;
+
+/* ================= State ================= */
+
+let S; // game state
+
+function freshState() {
+  return {
+    money: 0,
+    lifetime: 0,        // lifetime earnings this run (for prestige)
+    allTime: 0,
+    stars: 0,
+    dishes: {},         // recipeId -> count on the counter
+    customers: 0,
+    unlocked: { toast: true },
+    cooks: {},          // recipeId -> hired cooks
+    upgrades: {},       // upgradeId -> level
+    selected: "toast",
+    servedTotal: 0,
+    lastSeen: Date.now(),
+  };
+}
+
+/* ================= Derived values ================= */
+
+const upLvl = id => S.upgrades[id] || 0;
+const clickPower = () => 1 + upLvl("hands");
+const cookSpeed = () => 1 + upLvl("stoves") * 0.5;      // multiplier
+const custRate = () => 0.2 + upLvl("ads") * 0.25;       // customers per second
+const seats = () => 10 + upLvl("tables") * 5;
+const starMult = () => 1 + S.stars * 0.25;
+const tipMult = () => (1 + upLvl("tips") * 0.2) * starMult();
+
+const recipe = id => RECIPES.find(r => r.id === id);
+const dishPrice = r => r.value * tipMult();
+const cookHireCost = r => Math.ceil(r.cookCost * Math.pow(1.15, S.cooks[r.id] || 0));
+const upgradeCost = u => Math.ceil(u.baseCost * Math.pow(u.growth, upLvl(u.id)));
+const BASE_COOK_RATE = 0.5; // dishes per second per cook
+
+function kitchenRate() { // total dishes/s from hired cooks
+  let t = 0;
+  for (const r of RECIPES) t += (S.cooks[r.id] || 0) * BASE_COOK_RATE;
+  return t * cookSpeed();
+}
+
+function starsEarnedAt(lifetime) {
+  return Math.floor(Math.pow(lifetime / 50000, 0.6));
+}
+function pendingStars() {
+  return Math.max(0, starsEarnedAt(S.lifetime) - S.stars);
+}
+
+/* ================= Number formatting ================= */
+
+const SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp"];
+function fmt(n) {
+  if (!isFinite(n)) return "∞";
+  if (n < 0) return "-" + fmt(-n);
+  if (n < 1000) return n < 10 && n % 1 !== 0 ? n.toFixed(1) : Math.floor(n).toString();
+  let tier = Math.min(SUFFIXES.length - 1, Math.floor(Math.log10(n) / 3));
+  const v = n / Math.pow(10, tier * 3);
+  return (v >= 100 ? v.toFixed(0) : v.toFixed(1)) + SUFFIXES[tier];
+}
+const money = n => "$" + fmt(n);
+
+/* ================= Core actions ================= */
+
+// fractional accumulators so sub-1/s rates still progress
+let cookFrac = {}, custFrac = 0;
+
+function addDish(id, n) {
+  S.dishes[id] = (S.dishes[id] || 0) + n;
+}
+
+function doCook() {
+  addDish(S.selected, clickPower());
+  const r = recipe(S.selected);
+  floatText(`+${clickPower()} ${r.icon}`, cookBtn);
+}
+
+function ringBell() {
+  if (S.customers >= seats()) { logMsg("The dining room is full — add more tables!"); return; }
+  S.customers += 1;
+}
+
+function serveCustomers(maxServes) {
+  // each waiting customer eats the most expensive dish available
+  let earned = 0, served = 0;
+  while (served < maxServes && S.customers >= 1) {
+    let best = null;
+    for (const r of RECIPES) {
+      if ((S.dishes[r.id] || 0) >= 1 && (!best || r.value > best.value)) best = r;
+    }
+    if (!best) break;
+    S.dishes[best.id] -= 1;
+    S.customers -= 1;
+    earned += dishPrice(best);
+    served += 1;
+  }
+  if (earned > 0) {
+    S.money += earned;
+    S.lifetime += earned;
+    S.allTime += earned;
+    S.servedTotal += served;
+  }
+  return earned;
+}
+
+/* ================= Game loop ================= */
+
+let incomeWindow = []; // [timestamp, earned] for $/s display
+
+function tick(dt) {
+  // hired cooks produce
+  for (const r of RECIPES) {
+    const c = S.cooks[r.id] || 0;
+    if (!c) continue;
+    cookFrac[r.id] = (cookFrac[r.id] || 0) + c * BASE_COOK_RATE * cookSpeed() * dt;
+    const whole = Math.floor(cookFrac[r.id]);
+    if (whole > 0) { addDish(r.id, whole); cookFrac[r.id] -= whole; }
+  }
+  // customers arrive
+  custFrac += custRate() * dt;
+  const arrivals = Math.floor(custFrac);
+  if (arrivals > 0) {
+    custFrac -= arrivals;
+    const space = Math.max(0, seats() - S.customers);
+    const seated = Math.min(arrivals, space);
+    S.customers += seated;
+    if (seated < arrivals) logMsg(`${arrivals - seated} customer(s) left — no free seats!`);
+  }
+  // serve everyone we can this tick
+  const earned = serveCustomers(1000);
+  const now = performance.now();
+  if (earned > 0) incomeWindow.push([now, earned]);
+  while (incomeWindow.length && now - incomeWindow[0][0] > 5000) incomeWindow.shift();
+}
+
+function incomePerSec() {
+  let t = 0;
+  for (const [, e] of incomeWindow) t += e;
+  return t / 5;
+}
+
+/* ================= Offline progress ================= */
+
+function applyOffline() {
+  const elapsed = Math.min((Date.now() - S.lastSeen) / 1000, 8 * 3600);
+  if (elapsed < 30) return;
+  // cheap simulation: production and arrivals over elapsed time, best dishes first
+  const produced = {};
+  for (const r of RECIPES) {
+    const c = S.cooks[r.id] || 0;
+    if (c) produced[r.id] = Math.floor(c * BASE_COOK_RATE * cookSpeed() * elapsed);
+  }
+  for (const id in produced) addDish(id, produced[id]);
+  let arrivals = Math.floor(custRate() * elapsed);
+  let earned = 0, served = 0;
+  for (let i = RECIPES.length - 1; i >= 0 && arrivals > 0; i--) {
+    const r = RECIPES[i];
+    const eat = Math.min(arrivals, Math.floor(S.dishes[r.id] || 0));
+    if (eat > 0) {
+      S.dishes[r.id] -= eat;
+      arrivals -= eat;
+      earned += eat * dishPrice(r);
+      served += eat;
+    }
+  }
+  S.customers = Math.min(seats(), S.customers + arrivals);
+  if (earned > 0) {
+    S.money += earned; S.lifetime += earned; S.allTime += earned; S.servedTotal += served;
+    logMsg(`While you were away (${Math.floor(elapsed / 60)} min): served ${fmt(served)} dishes for ${money(earned)}.`);
+  }
+}
+
+/* ================= UI ================= */
+
+const $ = id => document.getElementById(id);
+const cookBtn = $("cook-btn");
+
+function floatText(text, anchor) {
+  const el = document.createElement("div");
+  el.className = "float";
+  el.textContent = text;
+  const rect = anchor.getBoundingClientRect();
+  el.style.left = rect.left + rect.width * (0.3 + Math.random() * 0.4) + "px";
+  el.style.top = rect.top + "px";
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 900);
+}
+
+const logEl = $("log");
+function logMsg(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  logEl.prepend(div);
+  while (logEl.children.length > 5) logEl.lastChild.remove();
+}
+
+function buildRows() {
+  const rec = $("recipes");
+  rec.innerHTML = "";
+  for (const r of RECIPES) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.id = "recipe-" + r.id;
+    row.innerHTML = `
+      <div class="icon">${r.icon}</div>
+      <div class="info">
+        <div class="name">${r.name} <span class="owned"></span></div>
+        <div class="desc"></div>
+      </div>
+      <button class="select-btn">cook this</button>
+      <button class="buy-btn"></button>`;
+    row.querySelector(".select-btn").addEventListener("click", () => {
+      if (S.unlocked[r.id]) { S.selected = r.id; render(); }
+    });
+    row.querySelector(".buy-btn").addEventListener("click", () => {
+      if (!S.unlocked[r.id]) {
+        if (S.money >= r.unlock) { S.money -= r.unlock; S.unlocked[r.id] = true; S.selected = r.id;
+          logMsg(`${r.icon} ${r.name} added to the menu!`); }
+      } else {
+        const cost = cookHireCost(r);
+        if (S.money >= cost) { S.money -= cost; S.cooks[r.id] = (S.cooks[r.id] || 0) + 1; }
+      }
+      render();
+    });
+    rec.appendChild(row);
+  }
+  const ups = $("upgrades");
+  ups.innerHTML = "";
+  for (const u of UPGRADES) {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.id = "upgrade-" + u.id;
+    row.innerHTML = `
+      <div class="icon">${u.icon}</div>
+      <div class="info">
+        <div class="name">${u.name} <span class="owned"></span></div>
+        <div class="desc"></div>
+      </div>
+      <button class="buy-btn"></button>`;
+    row.querySelector(".buy-btn").addEventListener("click", () => {
+      const cost = upgradeCost(u);
+      if (S.money >= cost) { S.money -= cost; S.upgrades[u.id] = upLvl(u.id) + 1; render(); }
+    });
+    ups.appendChild(row);
+  }
+}
+
+function trayString(counts) {
+  // counts: array of [icon, n]
+  let out = "", total = 0, shown = 0;
+  for (const [, n] of counts) total += n;
+  for (const [icon, n] of counts) {
+    const show = Math.min(n, Math.max(0, 30 - shown));
+    out += icon.repeat(show);
+    shown += show;
+  }
+  if (total > shown) out += ` <span class="more">+${fmt(total - shown)} more</span>`;
+  return out;
+}
+
+function render() {
+  $("money").textContent = money(S.money);
+  $("income").textContent = money(incomePerSec()) + "/s";
+  $("stars").textContent = fmt(S.stars);
+
+  const sel = recipe(S.selected);
+  $("cook-what").textContent = `${sel.icon} ${sel.name}`;
+  $("cook-detail").textContent = `+${clickPower()} per click · sells for ${money(dishPrice(sel))}`;
+
+  // trays
+  let totalDishes = 0;
+  const dishCounts = [];
+  for (let i = RECIPES.length - 1; i >= 0; i--) {
+    const r = RECIPES[i];
+    const n = Math.floor(S.dishes[r.id] || 0);
+    if (n > 0) { dishCounts.push([r.icon, n]); totalDishes += n; }
+  }
+  $("dish-count").textContent = `${fmt(totalDishes)} dishes`;
+  $("dish-tray").innerHTML = trayString(dishCounts) || `<span class="more">nothing plated — get cooking!</span>`;
+  $("cust-count").textContent = `${fmt(Math.floor(S.customers))} / ${seats()} seats`;
+  $("cust-tray").innerHTML = trayString([["🧑", Math.floor(S.customers)]]) || `<span class="more">no one waiting</span>`;
+
+  $("rate-cook").textContent = fmt(kitchenRate()) + "/s";
+  $("rate-cust").textContent = custRate().toFixed(2) + "/s";
+  $("rate-price").textContent = money(dishPrice(sel));
+
+  // recipe rows
+  for (const r of RECIPES) {
+    const row = $("recipe-" + r.id);
+    const prevIdx = RECIPES.indexOf(r) - 1;
+    const visible = S.unlocked[r.id] || prevIdx < 0 || S.unlocked[RECIPES[prevIdx].id];
+    row.classList.toggle("hidden-row", !visible);
+    if (!visible) continue;
+    const buy = row.querySelector(".buy-btn");
+    const selBtn = row.querySelector(".select-btn");
+    const owned = row.querySelector(".owned");
+    const desc = row.querySelector(".desc");
+    row.classList.toggle("selected", S.selected === r.id);
+    row.classList.toggle("locked", !S.unlocked[r.id]);
+    if (!S.unlocked[r.id]) {
+      selBtn.style.display = "none";
+      owned.textContent = "";
+      desc.textContent = `Sells for ${money(dishPrice(r))} a plate`;
+      buy.textContent = `Unlock ${money(r.unlock)}`;
+      buy.disabled = S.money < r.unlock;
+    } else {
+      selBtn.style.display = "";
+      selBtn.textContent = S.selected === r.id ? "cooking ✓" : "cook this";
+      const c = S.cooks[r.id] || 0;
+      owned.textContent = c ? `· ${c} cook${c > 1 ? "s" : ""}` : "";
+      desc.textContent = `${money(dishPrice(r))} a plate · cooks make ${fmt(c * BASE_COOK_RATE * cookSpeed())}/s`;
+      const cost = cookHireCost(r);
+      buy.textContent = `Hire ${money(cost)}`;
+      buy.disabled = S.money < cost;
+    }
+  }
+
+  // upgrade rows
+  for (const u of UPGRADES) {
+    const row = $("upgrade-" + u.id);
+    const cost = upgradeCost(u);
+    row.querySelector(".owned").textContent = upLvl(u.id) ? `· lv ${upLvl(u.id)}` : "";
+    row.querySelector(".desc").textContent = u.desc(upLvl(u.id));
+    const buy = row.querySelector(".buy-btn");
+    buy.textContent = money(cost);
+    buy.disabled = S.money < cost;
+  }
+
+  // prestige
+  const pend = pendingStars();
+  const nextAt = Math.ceil(50000 * Math.pow(S.stars + pend + 1, 1 / 0.6));
+  $("prestige-info").innerHTML =
+    `Lifetime earnings this restaurant: <b>${money(S.lifetime)}</b><br>` +
+    `Sell now for <b>⭐ ${pend}</b> — next star at ${money(nextAt)} lifetime.`;
+  $("prestige-btn").disabled = pend < 1;
+}
+
+/* ================= Prestige / save ================= */
+
+function prestige() {
+  const pend = pendingStars();
+  if (pend < 1) return;
+  if (!confirm(`Sell the restaurant for ⭐ ${pend} star${pend > 1 ? "s" : ""}? Money, menu, staff and upgrades reset.`)) return;
+  const stars = S.stars + pend;
+  const allTime = S.allTime;
+  S = freshState();
+  S.stars = stars;
+  S.allTime = allTime;
+  cookFrac = {}; custFrac = 0; incomeWindow = [];
+  logMsg(`⭐ Reopened with ${stars} Michelin star${stars > 1 ? "s" : ""} — earnings ×${starMult().toFixed(2)}!`);
+  save();
+  render();
+}
+
+function save() {
+  S.lastSeen = Date.now();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage unavailable */ }
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      S = Object.assign(freshState(), JSON.parse(raw));
+      return;
+    }
+  } catch (e) { /* corrupted save */ }
+  S = freshState();
+}
+
+function wipe() {
+  if (!confirm("Delete your save and start completely over?")) return;
+  localStorage.removeItem(SAVE_KEY);
+  S = freshState();
+  cookFrac = {}; custFrac = 0; incomeWindow = [];
+  render();
+}
+
+/* ================= Boot ================= */
+
+load();
+buildRows();
+applyOffline();
+render();
+logMsg("Welcome to Short Order! Cook toast, ring the bell, and serve your first customer.");
+
+cookBtn.addEventListener("click", () => { doCook(); render(); });
+$("bell-btn").addEventListener("click", () => { ringBell(); render(); });
+$("prestige-btn").addEventListener("click", prestige);
+$("save-btn").addEventListener("click", () => { save(); logMsg("Game saved."); });
+$("wipe-btn").addEventListener("click", wipe);
+
+let last = performance.now();
+setInterval(() => {
+  const now = performance.now();
+  const dt = Math.min((now - last) / 1000, 5);
+  last = now;
+  tick(dt);
+  render();
+}, TICK_MS);
+
+setInterval(save, 10000);
+window.addEventListener("beforeunload", save);
+</script>
+</body>
+</html>
